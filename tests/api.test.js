@@ -129,3 +129,40 @@ test('invalid branch references and stale draft edits are rejected', async () =>
     assert.equal((await call('POST', `/api/forms/${formId}/publish`, { draftRev: 1 }, cookie)).response.status, 409);
   } finally { DB.close(); }
 });
+
+test('free-demo storage caps and expired workspace cleanup', async () => {
+  const { DB, call } = harness();
+  try {
+    const cookie = await owner(call);
+    let firstId = '';
+    for (let index = 0; index < 20; index++) {
+      const created = await call('POST', '/api/forms', { title: `Form ${index + 1}` }, cookie);
+      assert.equal(created.response.status, 201);
+      if (index === 0) firstId = created.value.form.id;
+    }
+    assert.equal((await call('POST', '/api/forms', { title: 'Over quota' }, cookie)).response.status, 409);
+    await DB.prepare('UPDATE workspaces SET expires_at=? WHERE id=(SELECT workspace_id FROM forms WHERE id=?)').bind('2000-01-01T00:00:00.000Z', firstId).run();
+    await owner(call);
+    const remaining = await DB.prepare('SELECT COUNT(*) AS total FROM forms WHERE id=?').bind(firstId).first();
+    assert.equal(remaining.total, 0);
+  } finally { DB.close(); }
+});
+
+test('public response quota stops the twenty-first submission of a day', async () => {
+  const { DB, call } = harness();
+  try {
+    const cookie = await owner(call);
+    const created = await call('POST', '/api/forms', { title: 'Bounded form' }, cookie);
+    const { id: formId, shareToken } = created.value.form;
+    await call('PUT', `/api/forms/${formId}`, { draftRev: 1, draft: draft() }, cookie);
+    await call('POST', `/api/forms/${formId}/publish`, { draftRev: 2 }, cookie);
+    for (let index = 0; index < 20; index++) {
+      const result = await call('POST', `/api/public/${shareToken}/responses`, { requestKey: crypto.randomUUID(), revision: 2, answers: { goal_question: 'Learn' } });
+      assert.equal(result.response.status, 201);
+    }
+    const blocked = await call('POST', `/api/public/${shareToken}/responses`, { requestKey: crypto.randomUUID(), revision: 2, answers: { goal_question: 'Learn' } });
+    assert.equal(blocked.response.status, 409);
+    const count = await DB.prepare('SELECT COUNT(*) AS total FROM responses WHERE form_id=?').bind(formId).first();
+    assert.equal(count.total, 20);
+  } finally { DB.close(); }
+});
