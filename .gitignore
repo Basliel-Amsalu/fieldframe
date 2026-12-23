@@ -2,6 +2,8 @@ node_modules/
 dist/
 .data/
 .wrangler/
+.playwright-cli/
+.dryrun/
 .env
 .env.*
 !.env.example

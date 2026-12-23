@@ -4,5 +4,5 @@
   "main": "server/worker.js",
   "compatibility_date": "2026-12-23",
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"], "not_found_handling": "single-page-application" },
-  "d1_databases": [{ "binding": "DB", "database_name": "fieldframe", "database_id": "REPLACE_AFTER_FREE_D1_CREATION", "migrations_dir": "migrations" }]
+  "d1_databases": [{ "binding": "DB", "database_name": "fieldframe", "database_id": "9772e4c1-7195-4348-9082-d4a212e25556", "migrations_dir": "migrations" }]
 }
