@@ -5,6 +5,7 @@ CREATE TABLE workspaces (
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
+CREATE INDEX workspaces_expiry ON workspaces(expires_at);
 
 CREATE TABLE sessions (
   token_hash TEXT PRIMARY KEY,

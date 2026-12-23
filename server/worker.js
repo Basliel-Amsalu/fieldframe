@@ -45,6 +45,7 @@ async function workspace(request, env, { create = false } = {}) {
   const sessionToken = token();
   const now = stamp();
   const expiresAt = new Date(Date.now() + maxAge).toISOString();
+  await env.DB.prepare('DELETE FROM workspaces WHERE id IN (SELECT id FROM workspaces WHERE expires_at<? ORDER BY expires_at LIMIT 10)').bind(now).run();
   await env.DB.batch([
     env.DB.prepare('INSERT INTO workspaces (id,expires_at,created_at) VALUES (?,?,?)').bind(workspaceId, expiresAt, now),
     env.DB.prepare('INSERT INTO sessions (token_hash,workspace_id,expires_at) VALUES (?,?,?)').bind(await digest(sessionToken), workspaceId, expiresAt),
@@ -85,13 +86,12 @@ async function ownerRoutes(request, env, url) {
     return json({ forms: rows.results.map(formView), expiresAt: account.expiresAt });
   }
   if (path === '/api/forms' && method === 'POST') {
-    const count = await env.DB.prepare('SELECT COUNT(*) AS total FROM forms WHERE workspace_id=?').bind(account.id).first();
-    if (count.total >= 20) throw new InputError('This demo workspace has reached 20 forms.', 409);
     const input = await body(request);
     const draft = normalizeDraft({ title: input.title ?? 'Untitled form', description: '', questions: [] });
     const formId = id();
     const now = stamp();
-    await env.DB.prepare('INSERT INTO forms (id,workspace_id,title,description,draft_json,draft_rev,published_rev,share_token,archived,created_at,updated_at) VALUES (?,?,?,?,?,1,NULL,?,0,?,?)').bind(formId, account.id, draft.title, draft.description, JSON.stringify(draft), token(), now, now).run();
+    const result = await env.DB.prepare('INSERT INTO forms (id,workspace_id,title,description,draft_json,draft_rev,published_rev,share_token,archived,created_at,updated_at) SELECT ?,w.id,?,?,?,1,NULL,?,0,?,? FROM workspaces w WHERE w.id=? AND (SELECT COUNT(*) FROM forms WHERE workspace_id=w.id)<20').bind(formId, draft.title, draft.description, JSON.stringify(draft), token(), now, now, account.id).run();
+    if (!result.meta.changes) throw new InputError('This demo workspace has reached 20 forms.', 409);
     return json({ form: formView(await ownerForm(env, account.id, formId)) }, 201);
   }
 
